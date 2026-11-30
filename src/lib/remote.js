@@ -132,3 +132,58 @@ export async function ensureBoard(starter) {
   if (current.items.length) return current;
   return writeBoard(starter);
 }
+
+// ------------------------------------------------------- photos on their own
+//
+// A photo kept inside the board eats the board's one megabyte. Each one now
+// lives in its own document instead, and the board keeps only a reference:
+// "photo:xp-0ac74987-1a2b3c4d". Keys have to be short --- the store allows
+// about 32 characters --- so the reference is built from part of the board's
+// own key plus a hash of what the photo belongs to. That makes it stable (the
+// same profile picture always lands in the same place) and unguessable to
+// anyone who does not already know the board.
+
+const PHOTO_MARK = 'photo:';
+
+export const isPhotoRef = (value) => typeof value === 'string' && value.startsWith(PHOTO_MARK);
+
+function hash8(text) {
+  let h = 2166136261;
+  for (const ch of String(text)) {
+    h ^= ch.charCodeAt(0);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+// keys must be short, and the store rejects anything with a double dash in it,
+// so the board's key is reduced to plain letters and digits first
+const BOARD_TAG = KEY.replace(/[^a-z0-9]/gi, '').slice(-8) || 'board';
+const photoKey = (id) => `xp-${BOARD_TAG}-${hash8(id)}`;
+
+/** Write a photo to its own document; returns the reference to store. */
+export async function storePhoto(id, dataUrl) {
+  const key = photoKey(id);
+  const res = await fetch(`https://textdb.dev/api/data/${key}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain' },
+    body: dataUrl,
+  });
+  if (!res.ok) throw new Error(`Could not save that photo: ${res.status}`);
+  return PHOTO_MARK + key;
+}
+
+/** Read a photo back. Returns '' if it cannot be found. */
+export async function fetchPhoto(ref) {
+  if (!isPhotoRef(ref)) return '';
+  try {
+    const res = await fetch(`https://textdb.dev/api/data/${ref.slice(PHOTO_MARK.length)}?t=${Date.now()}`, {
+      cache: 'no-store',
+    });
+    if (!res.ok) return '';
+    const text = (await res.text()).trim();
+    return text.startsWith('data:image') ? text : '';
+  } catch {
+    return '';
+  }
+}

@@ -4,7 +4,8 @@ import { placeholderImage } from './images.js';
 import { cleanTitle, searchLinkFor } from './searchAgent.js';
 import { CATALOG } from '../data/catalog.js';
 import { profileById } from '../data/profiles.js';
-import { ensureBoard, loadBoard, mutateBoard } from './remote.js';
+import { ensureBoard, isPhotoRef, loadBoard, mutateBoard } from './remote.js';
+import { savePhoto } from './photos.js';
 
 export const PENDING_DAYS = 5;
 export const PENDING_MS = PENDING_DAYS * 24 * 60 * 60 * 1000;
@@ -339,6 +340,70 @@ export function StoreProvider({ children }) {
     };
   }, [adopt]);
 
+  // ---- move photos still kept inside the board out of it ------------------
+  // A real photograph is a jpeg/png/webp data URL. The wrapped-present cards
+  // are SVG and weigh almost nothing, so they stay where they are.
+  const isRealPhoto = (v) => /^data:image\/(jpe?g|png|webp)/i.test(String(v || ''));
+  const migrated = useRef(false);
+
+  useEffect(() => {
+    if (migrated.current) return undefined;
+    if (!state.items.length) return undefined;
+    let dead = false;
+
+    (async () => {
+      const inline = [];
+      for (const item of state.items) {
+        if (isRealPhoto(item.image)) inline.push({ kind: 'item', id: item.id, data: item.image });
+      }
+      for (const [owner, profile] of Object.entries(state.profiles || {})) {
+        if (isRealPhoto(profile.image)) inline.push({ kind: 'profile', id: owner, data: profile.image });
+        for (const note of profile.notes || []) {
+          if (isRealPhoto(note.image)) inline.push({ kind: 'note', id: note.id, owner, data: note.image });
+        }
+      }
+      if (!inline.length) return;
+      migrated.current = true;
+
+      const moved = [];
+      for (const photo of inline) {
+        try {
+          const key = photo.kind === 'profile' ? `p-${photo.id}` : photo.kind === 'item' ? `i-${photo.id}` : photo.id;
+          moved.push({ ...photo, ref: await savePhoto(key, photo.data) });
+        } catch {
+          // leave this one where it is and carry on
+        }
+      }
+      if (dead || !moved.length) return;
+
+      const swap = (board) => {
+        const next = { ...board, items: [...(board.items || [])], profiles: { ...(board.profiles || {}) } };
+        for (const m of moved) {
+          if (m.kind === 'item') {
+            next.items = next.items.map((i) => (i.id === m.id && i.image === m.data ? { ...i, image: m.ref } : i));
+          } else if (m.kind === 'profile' && next.profiles[m.id]?.image === m.data) {
+            next.profiles[m.id] = { ...next.profiles[m.id], image: m.ref };
+          } else if (m.kind === 'note' && next.profiles[m.owner]) {
+            next.profiles[m.owner] = {
+              ...next.profiles[m.owner],
+              notes: (next.profiles[m.owner].notes || []).map((n) => (n.id === m.id ? { ...n, image: m.ref } : n)),
+            };
+          }
+        }
+        return next;
+      };
+
+      setState((s) => swap(s));
+      push(swap);
+      console.info(`Moved ${moved.length} photo(s) out of the board into their own documents.`);
+    })();
+
+    return () => {
+      dead = true;
+    };
+    // waits for the board to arrive, then runs once
+  }, [state.items, state.profiles, push]);
+
   // ---- keep every tab in step ---------------------------------------------
   useEffect(() => {
     const t = setInterval(async () => {
@@ -398,6 +463,22 @@ export function StoreProvider({ children }) {
 
   const updateItem = useCallback((id, patch) => {
     setState((s) => ({ ...s, items: s.items.map((it) => (it.id === id ? { ...it, ...patch } : it)) }));
+
+    // an uploaded gift photo goes to its own document, like a profile picture
+    if (patch.image && String(patch.image).startsWith('data:image')) {
+      savePhoto(`i-${id}`, patch.image)
+        .then((ref) => {
+          const withRef = { ...patch, image: ref };
+          setState((s) => ({ ...s, items: s.items.map((it) => (it.id === id ? { ...it, ...withRef } : it)) }));
+          push((b) => ({ ...b, items: b.items.map((it) => (it.id === id ? { ...it, ...withRef } : it)) }));
+        })
+        .catch((err) => {
+          console.warn('Could not store that photo on its own --- keeping it on the board', err);
+          push((b) => ({ ...b, items: b.items.map((it) => (it.id === id ? { ...it, ...patch } : it)) }));
+        });
+      return;
+    }
+
     push((b) => ({ ...b, items: b.items.map((it) => (it.id === id ? { ...it, ...patch } : it)) }));
   }, [push]);
 
@@ -465,11 +546,31 @@ export function StoreProvider({ children }) {
 
   // ------------------------------------------------ profile image & notes --
   const setProfileImage = useCallback((owner, image) => {
-    setState((s) => {
-      const meta = { ...(s.profiles[owner] || { notes: [] }), image };
-      push((b) => ({ ...b, profiles: { ...b.profiles, [owner]: meta } }));
-      return { ...s, profiles: { ...s.profiles, [owner]: meta } };
-    });
+    // show it at once, then put the photo in its own document and record only
+    // the reference on the board --- photos must not eat the board's megabyte
+    setState((s) => ({
+      ...s,
+      profiles: { ...s.profiles, [owner]: { ...(s.profiles[owner] || { notes: [] }), image } },
+    }));
+
+    const keep = (stored) => {
+      setState((s) => {
+        const meta = { ...(s.profiles[owner] || { notes: [] }), image: stored };
+        push((b) => ({ ...b, profiles: { ...b.profiles, [owner]: { ...(b.profiles?.[owner] || meta), image: stored } } }));
+        return { ...s, profiles: { ...s.profiles, [owner]: meta } };
+      });
+    };
+
+    if (!image || !String(image).startsWith('data:image')) {
+      keep(image);
+      return;
+    }
+    savePhoto(`p-${owner}`, image)
+      .then(keep)
+      .catch((err) => {
+        console.warn('Could not store that photo on its own --- keeping it on the board', err);
+        keep(image);
+      });
   }, [push]);
 
   /** The emoji someone picks to stand for themselves everywhere. */
@@ -494,6 +595,22 @@ export function StoreProvider({ children }) {
     setState((s) => {
       const current = s.profiles[owner] || { image: '', notes: [] };
       const entry = { ...note, id: `n-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, createdAt: Date.now() };
+      if (entry.image && String(entry.image).startsWith('data:image')) {
+        // store it separately, then swap the reference in
+        savePhoto(entry.id, entry.image)
+          .then((ref) => {
+            const swap = (profile) => ({
+              ...profile,
+              notes: (profile.notes || []).map((n) => (n.id === entry.id ? { ...n, image: ref } : n)),
+            });
+            setState((cur) => ({
+              ...cur,
+              profiles: { ...cur.profiles, [owner]: swap(cur.profiles[owner] || current) },
+            }));
+            push((b) => ({ ...b, profiles: { ...b.profiles, [owner]: swap(b.profiles?.[owner] || current) } }));
+          })
+          .catch((err) => console.warn('Could not store that note photo on its own', err));
+      }
       const meta = { ...current, notes: [...current.notes, entry] };
       push((b) => ({ ...b, profiles: { ...b.profiles, [owner]: meta } }));
       return { ...s, profiles: { ...s.profiles, [owner]: meta } };

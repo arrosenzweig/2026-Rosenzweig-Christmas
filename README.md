@@ -208,7 +208,24 @@ The footer always says where you stand: *Shared board*, *Connecting…*, or
 *Can't reach the shared board* (in which case your changes are kept in this
 browser and are not lost).
 
-### The 1 MiB ceiling
+### Photos live in their own documents
+
+The store holds 1 MiB per document, and the board is one document. Photos used
+to be kept inside it as base64 --- six profile pictures were enough to fill it,
+and a full board refuses every save, which looks exactly like "my changes don't
+work".
+
+So a photo now goes in a document of its own and the board keeps only a
+reference, `photo:xp-…`. The key is built from the board's own key plus a hash
+of what the picture belongs to, so it is stable and no more guessable than the
+board itself. Photos are fetched once and kept in the browser afterwards, so
+they appear instantly and survive a dropped connection.
+
+Anything still stored the old way moves out by itself the first time somebody
+opens the site. The drawn wrapped-present cards stay where they are: they are
+SVG and weigh almost nothing.
+
+### The 1 MiB ceiling, as it was
 
 The store holds **1 MiB per document**, and the board is one document. Photos
 are what fill it: a few profile pictures straight off a phone will do it alone.

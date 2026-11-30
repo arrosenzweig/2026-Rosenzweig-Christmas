@@ -1,8 +1,15 @@
+import { usePhotoSrc } from '../lib/photos.js';
+
 /**
  * Lays someone's general gift notes out nicely: the written notes as ribboned
  * cards, any photos as a strip, and any links as tappable chips. These are
  * notes about how to shop for the person --- not individual gifts.
  */
+function NotePhoto({ note }) {
+  const src = usePhotoSrc(note.image);
+  return <img src={src} alt={note.text || 'Gift preference photo'} loading="lazy" />;
+}
+
 const hostOf = (url) => {
   try {
     return new URL(url).hostname.replace(/^www\./, '');
@@ -43,7 +50,7 @@ export default function ProfileNotes({ notes = [], onDelete }) {
         <div className="note-photos">
           {photos.map((n) => (
             <figure key={n.id} className="note-photo">
-              <img src={n.image} alt={n.text || 'Gift preference photo'} loading="lazy" />
+              <NotePhoto note={n} />
               {n.text && <figcaption>{n.text}</figcaption>}
               <Del note={n} />
             </figure>

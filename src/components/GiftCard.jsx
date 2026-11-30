@@ -5,6 +5,7 @@ import { profileById } from '../data/profiles.js';
 import { formatLeft, msLeft } from '../lib/store.jsx';
 import { fileToResizedDataUrl, placeholderImage } from '../lib/images.js';
 import { findPhoto, usingGoogle } from '../lib/searchAgent.js';
+import { usePhotoSrc } from '../lib/photos.js';
 
 /**
  * One gift.
@@ -41,6 +42,7 @@ export default function GiftCard({
   // owner has ticked the photo off as a good likeness
   const showCredit = foundByAgent && !hidden && (editable || !item.imageApproved);
   const photoRef = useRef(null);
+  const photoSrc = usePhotoSrc(item.image);
   const attempt = useRef(0);
   const [finding, setFinding] = useState('');
 
@@ -92,7 +94,7 @@ export default function GiftCard({
 
       <div className="gift-media">
         <img
-          src={item.image}
+          src={photoSrc}
           alt=""
           loading="lazy"
           onError={(e) => {
