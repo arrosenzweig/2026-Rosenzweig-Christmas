@@ -1190,3 +1190,22 @@ p.editable { margin: 0; }
 @media (max-width: 620px) {
   .save-warning { font-size: 12px; padding: 8px 10px; gap: 8px; bottom: 10px; }
 }
+
+/* the plain facts about this device's connection --- foot of My Profile */
+.diagnostics {
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px;
+  margin-bottom: 26px;
+  box-shadow: 0 6px 18px rgba(43, 21, 18, 0.07);
+}
+.diagnostics dl { margin: 0 0 14px; display: grid; gap: 6px; }
+.diagnostics dl > div { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.diagnostics dt { color: var(--ink-dim); }
+.diagnostics dd { margin: 0; font-weight: 700; text-align: right; word-break: break-word; }
+.diagnostics-error { color: var(--red-dark); font-weight: 600; font-size: 12px; }
+.diagnostics-result {
+  margin: 10px 0 0; font-size: 13px; font-weight: 600; line-height: 1.45;
+  background: #fffdf8; border: 2px solid var(--line); border-radius: 12px; padding: 10px 12px;
+}

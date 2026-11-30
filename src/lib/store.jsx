@@ -198,6 +198,8 @@ export function StoreProvider({ children }) {
   // changes that have not made it to the board yet
   const outbox = useRef(new Set());
   const [pending, setPending] = useState(0);
+  // plain facts about the connection, for the panel at the foot of My Profile
+  const [health, setHealth] = useState({ lastReadOk: null, lastWriteOk: null, lastError: '' });
   boardRef.current = {
     items: state.items,
     claims: state.claims,
@@ -257,10 +259,12 @@ export function StoreProvider({ children }) {
           setStatus('shared');
           outbox.current.delete(change);
           setPending(outbox.current.size);
+          setHealth((h) => ({ ...h, lastWriteOk: Date.now(), lastError: '' }));
         })
         .catch((err) => {
           console.warn('Could not save to the shared board --- will try again', err);
           setStatus('offline');
+          setHealth((h) => ({ ...h, lastError: String(err && err.message ? err.message : err).slice(0, 120) }));
           outbox.current.add(change);
           setPending(outbox.current.size);
           if (tries < 6) {
@@ -297,8 +301,21 @@ export function StoreProvider({ children }) {
     };
   }, [retryPending]);
 
-  /** True while one of our own writes is still settling. */
-  const ourWriteInFlight = () => writing.current > 0 || Date.now() - settledAt.current < 3000;
+  /**
+   * Is a copy of the board read at `startedAt` safe to believe?
+   *
+   * No, if one of our own saves was in the air at any point during that read.
+   * A read that set off before a save landed carries the board as it was
+   * BEFORE the change, however long the read itself took --- and applying it
+   * puts the old wording back on screen a moment after the person typed the
+   * new one. Comparing the moment the read started against the moment our last
+   * save settled catches that no matter how slow either one is.
+   *
+   * The short grace afterwards covers the store itself: a read made the
+   * instant a write returns can still be answered with the previous copy.
+   */
+  const readIsTrustworthy = (startedAt) =>
+    writing.current === 0 && settledAt.current < startedAt && Date.now() - settledAt.current > 1500;
 
   // ---- first contact with the shared board --------------------------------
   useEffect(() => {
@@ -325,15 +342,20 @@ export function StoreProvider({ children }) {
   // ---- keep every tab in step ---------------------------------------------
   useEffect(() => {
     const t = setInterval(async () => {
-      // don't read over the top of a save that is still going out
-      if (ourWriteInFlight()) return;
+      // don't even read over the top of a save that is still going out
+      if (writing.current > 0) return;
+      const startedAt = Date.now();
       const board = await loadBoard();
       if (!board) {
         setStatus('offline');
         return;
       }
-      // the save may have started while we were reading --- that read is stale
-      if (ourWriteInFlight()) return;
+      // a save of ours began or landed while we were reading: this copy is old
+      setHealth((h) => ({ ...h, lastReadOk: Date.now() }));
+      if (!readIsTrustworthy(startedAt)) {
+        setStatus('shared');
+        return;
+      }
       setState((s) => {
         const next = {
           version: 1,
@@ -524,6 +546,7 @@ export function StoreProvider({ children }) {
       status,
       pending,
       retryPending,
+      health,
       setProfileId,
       addItem,
       updateItem,
@@ -537,7 +560,7 @@ export function StoreProvider({ children }) {
       deleteNote,
       resetEverything,
     }),
-    [state, profileId, status, pending, retryPending, push, acknowledgeChange, addItem, updateItem, deleteItem, setClaim, setProfileImage, setProfileEmoji, setProfileStyle, addNote, deleteNote, resetEverything],
+    [state, profileId, status, pending, retryPending, health, push, acknowledgeChange, addItem, updateItem, deleteItem, setClaim, setProfileImage, setProfileEmoji, setProfileStyle, addNote, deleteNote, resetEverything],
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

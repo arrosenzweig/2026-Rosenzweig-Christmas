@@ -3,6 +3,7 @@ import Avatar from '../components/Avatar.jsx';
 import PhotoCropper from '../components/PhotoCropper.jsx';
 import ProfileNotes from '../components/ProfileNotes.jsx';
 import StyleQuestionnaire from '../components/StyleQuestionnaire.jsx';
+import Diagnostics from '../components/Diagnostics.jsx';
 import { EMOJI_GROUPS } from '../data/emojis.js';
 import { useStore } from '../lib/store.jsx';
 import { fileToCropSource, fileToResizedDataUrl } from '../lib/images.js';
@@ -221,6 +222,11 @@ export default function MyProfile() {
       <div className="quiz-card">
         <StyleQuestionnaire style={meta.style} onSave={(style) => setProfileStyle(profileId, style)} />
       </div>
+
+      <h3 className="shop-heading">
+        Is everything saving? <small>for when something will not stick</small>
+      </h3>
+      <Diagnostics />
 
       {cropping && (
         <PhotoCropper
