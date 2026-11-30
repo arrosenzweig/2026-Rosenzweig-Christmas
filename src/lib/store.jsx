@@ -195,6 +195,9 @@ export function StoreProvider({ children }) {
   // how many of our own writes are in the air, and when the last one settled
   const writing = useRef(0);
   const settledAt = useRef(0);
+  // changes that have not made it to the board yet
+  const outbox = useRef(new Set());
+  const [pending, setPending] = useState(0);
   boardRef.current = {
     items: state.items,
     claims: state.claims,
@@ -231,28 +234,68 @@ export function StoreProvider({ children }) {
   }, []);
 
   /**
-   * Write a change to the shared board, keeping an eye on whether it lands.
+   * Write a change to the shared board --- and keep trying until it lands.
    *
-   * While a write is on its way --- and for a moment afterwards --- the
-   * five-second sync must not apply what it reads. On a phone a save can easily
-   * take longer than the gap between two reads, and a read that set off before
-   * the save landed carries the OLD board: applying it would wipe the edit the
-   * person just made, in front of them. Desktop broadband hides this; a phone
-   * does not.
+   * A phone kills network requests without ceremony: you switch apps, the
+   * screen locks, the signal drops in a lift, and the save that was on its way
+   * simply never finishes. The change still looks saved on screen, but the
+   * board never got it, so it is gone the moment the page is read again. That
+   * is the difference between a phone and a laptop here, and it is why edits
+   * made on a phone could vanish.
+   *
+   * So nothing is fire-and-forget any more. A change that fails goes in the
+   * outbox and is tried again --- after a few seconds, when the tab comes back
+   * to the front, and when the network returns. The footer says how many
+   * changes are still waiting, so nobody is told something saved when it did
+   * not.
    */
   const push = useCallback((change) => {
-    writing.current += 1;
-    mutateBoard(change, boardRef.current)
-      .then(() => setStatus('shared'))
-      .catch((err) => {
-        console.warn('Could not save to the shared board --- kept in this browser', err);
-        setStatus('offline');
-      })
-      .finally(() => {
-        writing.current = Math.max(0, writing.current - 1);
-        settledAt.current = Date.now();
-      });
+    const attempt = (tries = 0) => {
+      writing.current += 1;
+      mutateBoard(change, boardRef.current)
+        .then(() => {
+          setStatus('shared');
+          outbox.current.delete(change);
+          setPending(outbox.current.size);
+        })
+        .catch((err) => {
+          console.warn('Could not save to the shared board --- will try again', err);
+          setStatus('offline');
+          outbox.current.add(change);
+          setPending(outbox.current.size);
+          if (tries < 6) {
+            const wait = Math.min(30000, 2000 * 2 ** tries);
+            setTimeout(() => attempt(tries + 1), wait);
+          }
+        })
+        .finally(() => {
+          writing.current = Math.max(0, writing.current - 1);
+          settledAt.current = Date.now();
+        });
+    };
+    attempt();
   }, []);
+
+  /** Try everything still waiting, right now. */
+  const retryPending = useCallback(() => {
+    const waiting = [...outbox.current];
+    outbox.current.clear();
+    setPending(0);
+    waiting.forEach((change) => push(change));
+  }, [push]);
+
+  // come back to the front, or get signal back, and the outbox empties itself
+  useEffect(() => {
+    const flush = () => {
+      if (outbox.current.size) retryPending();
+    };
+    window.addEventListener('online', flush);
+    document.addEventListener('visibilitychange', flush);
+    return () => {
+      window.removeEventListener('online', flush);
+      document.removeEventListener('visibilitychange', flush);
+    };
+  }, [retryPending]);
 
   /** True while one of our own writes is still settling. */
   const ourWriteInFlight = () => writing.current > 0 || Date.now() - settledAt.current < 3000;
@@ -479,6 +522,8 @@ export function StoreProvider({ children }) {
       profileId,
       profile: profileId ? profileById(profileId) : null,
       status,
+      pending,
+      retryPending,
       setProfileId,
       addItem,
       updateItem,
@@ -492,7 +537,7 @@ export function StoreProvider({ children }) {
       deleteNote,
       resetEverything,
     }),
-    [state, profileId, status, push, acknowledgeChange, addItem, updateItem, deleteItem, setClaim, setProfileImage, setProfileEmoji, setProfileStyle, addNote, deleteNote, resetEverything],
+    [state, profileId, status, pending, retryPending, push, acknowledgeChange, addItem, updateItem, deleteItem, setClaim, setProfileImage, setProfileEmoji, setProfileStyle, addNote, deleteNote, resetEverything],
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

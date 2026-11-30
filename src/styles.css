@@ -1163,3 +1163,30 @@ p.editable { margin: 0; }
   .update-notice { font-size: 12.5px; gap: 8px; padding: 8px 10px; bottom: 10px; }
 }
 
+
+/* changes that have not reached the shared board yet --- see the outbox in
+   src/lib/store.jsx. Deliberately hard to miss: the alternative is telling
+   somebody their edit saved when it did not. */
+.save-warning {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 75;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(560px, calc(100vw - 20px));
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: #fff6e8;
+  border: 3px solid var(--gold);
+  box-shadow: 0 10px 30px rgba(43, 21, 18, 0.26);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.save-warning .btn { flex: none; }
+@media (max-width: 620px) {
+  .save-warning { font-size: 12px; padding: 8px 10px; gap: 8px; bottom: 10px; }
+}

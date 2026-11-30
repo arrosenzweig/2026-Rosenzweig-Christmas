@@ -11,7 +11,7 @@ const TABS = [
 ];
 
 export default function Layout({ tab, setTab, children }) {
-  const { profile, setProfileId, claims, profileId, profileMeta, status } = useStore();
+  const { profile, setProfileId, claims, profileId, profileMeta, status, pending, retryPending } = useStore();
   const meta = profileMeta(profileId);
   const style = meta.style || {};
   // a wash of their own colours, but only once they have picked some
@@ -57,6 +57,17 @@ export default function Layout({ tab, setTab, children }) {
       </nav>
 
       <main className="main">{children}</main>
+
+      {pending > 0 && (
+        <div className="save-warning" role="alert">
+          <span aria-hidden="true">⚠️</span>
+          <span>
+            {pending === 1 ? 'A change has not saved yet' : `${pending} changes have not saved yet`} — they are
+            safe on this device and will be sent as soon as the connection allows.
+          </span>
+          <button className="btn" type="button" onClick={retryPending}>Try now</button>
+        </div>
+      )}
 
       <footer className="foot">
         Made with candy canes and good intentions 🍬
