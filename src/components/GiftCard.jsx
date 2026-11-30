@@ -117,9 +117,14 @@ export default function GiftCard({
                   : `Search for another photo of "${item.title}" (Creative Commons libraries --- add a Google key for Google Images)`
               }
             >
-              {finding === 'looking' && '🔎 Looking…'}
-              {finding === 'none' && '🤷 Nothing found'}
-              {!finding && '🔄 Refresh AI photo'}
+              {finding === 'looking' && '🔎'}
+              {finding === 'none' && '🤷'}
+              {!finding && '🔄'}
+              <span className="photo-edit-label">
+                {finding === 'looking' && ' Looking…'}
+                {finding === 'none' && ' Nothing found'}
+                {!finding && ' Refresh AI photo'}
+              </span>
             </button>
             <button className="photo-edit" type="button" onClick={() => photoRef.current?.click()} title="Click to change the photo">
               🖼️ <span className="photo-edit-label">Change photo</span>

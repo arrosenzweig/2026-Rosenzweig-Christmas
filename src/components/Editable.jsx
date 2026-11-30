@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 
 /**
- * A piece of text on your own list that you can simply click and rewrite.
- * Hovering shows it is editable; Enter saves, Escape puts it back.
+ * A piece of text on your own list that you can simply tap and rewrite.
+ *
+ * On a computer, clicking away saves. On a phone that is not good enough: the
+ * keyboard takes the focus, tapping "away" often lands on the keyboard itself,
+ * and people are left unsure whether anything was kept. So while you are
+ * editing there is always a tick to save and a cross to cancel, and the field
+ * scrolls itself clear of the keyboard when it opens.
  */
 export default function Editable({
   value = '',
@@ -26,6 +31,8 @@ export default function Editable({
     if (editing && ref.current) {
       ref.current.focus();
       ref.current.select?.();
+      // keep the field above the on-screen keyboard
+      ref.current.scrollIntoView({ block: 'center', behavior: 'smooth' });
     }
   }, [editing]);
 
@@ -35,25 +42,53 @@ export default function Editable({
     if (next !== (value || '').trim()) onSave(next);
   }
 
+  function cancel() {
+    setDraft(value);
+    setEditing(false);
+  }
+
   if (editing) {
     const common = {
       ref,
       className: `editable-input ${className}`,
       value: draft,
       onChange: (e) => setDraft(e.target.value),
-      onBlur: commit,
       onKeyDown: (e) => {
         if (e.key === 'Enter' && !multiline) {
           e.preventDefault();
           commit();
         }
-        if (e.key === 'Escape') {
-          setDraft(value);
-          setEditing(false);
-        }
+        if (e.key === 'Escape') cancel();
       },
     };
-    return multiline ? <textarea rows={3} {...common} /> : <input type={type} {...common} />;
+    return (
+      <span className="editable-editing">
+        {multiline ? <textarea rows={3} {...common} /> : <input type={type} {...common} />}
+        <span className="editable-actions">
+          {/* mousedown rather than click: the field must not lose focus first */}
+          <button
+            type="button"
+            className="editable-ok"
+            title="Save"
+            aria-label="Save"
+            onMouseDown={(e) => { e.preventDefault(); commit(); }}
+            onTouchStart={(e) => { e.preventDefault(); commit(); }}
+          >
+            ✓
+          </button>
+          <button
+            type="button"
+            className="editable-cancel"
+            title="Cancel"
+            aria-label="Cancel"
+            onMouseDown={(e) => { e.preventDefault(); cancel(); }}
+            onTouchStart={(e) => { e.preventDefault(); cancel(); }}
+          >
+            ✕
+          </button>
+        </span>
+      </span>
+    );
   }
 
   return (
@@ -61,7 +96,7 @@ export default function Editable({
       className={`editable ${className} ${value ? '' : 'is-empty'}`}
       tabIndex={0}
       role="button"
-      title={`Click to edit ${label}`}
+      title={`Tap to edit ${label}`}
       onClick={() => setEditing(true)}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {

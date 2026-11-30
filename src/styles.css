@@ -462,6 +462,29 @@ a.gift-title:hover { color: var(--accent-2); text-decoration: underline; }
 }
 .editable-input:focus { outline: 3px solid color-mix(in srgb, var(--accent) 35%, transparent); }
 
+/* while a field is open: a tick to keep it, a cross to drop it. Tapping away
+   on a phone is unreliable, so these are never hidden. */
+.editable-editing { display: flex; align-items: flex-start; gap: 6px; width: 100%; }
+.editable-editing .editable-input { flex: 1; min-width: 0; }
+.editable-actions { display: flex; flex-direction: column; gap: 4px; flex: none; }
+.editable-ok,
+.editable-cancel {
+  width: 32px; height: 32px; border-radius: 10px; padding: 0; line-height: 1;
+  font-size: 15px; font-weight: 700; display: grid; place-items: center;
+  border: 2px solid var(--line); background: #fff;
+}
+.editable-ok { color: var(--green-dark); border-color: var(--green); }
+.editable-ok:hover { background: var(--green); color: #fff; }
+.editable-cancel { color: var(--ink-dim); }
+.editable-cancel:hover { background: var(--line); }
+
+/* roomier tap targets for the fields themselves on a touch screen */
+@media (hover: none) {
+  .editable { display: inline-block; min-height: 24px; padding: 2px 4px; }
+  p.editable, .gift-notes.editable { display: block; }
+  .editable-ok, .editable-cancel { width: 36px; height: 36px; font-size: 16px; }
+}
+
 p.editable { margin: 0; }
 
 .gift-link-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -1075,7 +1098,9 @@ p.editable { margin: 0; }
    there all the time instead. */
 @media (hover: none) {
   /* a small tucked-away button rather than a pill across the picture */
-  .photo-edit .photo-edit-label { display: none; }
+  /* on a phone both buttons shrink to their icon so the picture stays visible */
+  .photo-edit .photo-edit-label,
+  .photo-refresh .photo-edit-label { display: none; }
   .photo-edit { bottom: 6px; right: 6px; padding: 3px 7px; font-size: 13px; }
   .photo-refresh { bottom: 32px; right: 6px; padding: 3px 7px; font-size: 10px; }
   /* a pencil is enough of a hint --- outlining every field is too noisy */
