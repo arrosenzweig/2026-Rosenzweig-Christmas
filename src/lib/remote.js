@@ -64,16 +64,42 @@ export async function loadBoard() {
   }
 }
 
+// The store keeps at most 1 MiB per document. Photos are what fill it ---
+// a handful of profile pictures at full phone resolution will do it on their
+// own --- and once it is full EVERY further save is refused, so nothing anyone
+// types can be kept. Worth knowing about before that happens.
+export const BOARD_LIMIT = 1024 * 1024;
+const NEARLY_FULL = Math.round(BOARD_LIMIT * 0.92);
+
+export const boardSize = (board) => JSON.stringify(board).length;
+
 async function writeBoard(board) {
   const body = JSON.stringify(board);
+
+  if (body.length > BOARD_LIMIT) {
+    throw new Error(
+      `The shared board is full: ${Math.round(body.length / 1024)}KB of a ${BOARD_LIMIT / 1024}KB limit. ` +
+        'Photos are taking up the room --- open My Profile and use "Make room" to re-save them smaller.',
+    );
+  }
+
   const res = await fetch(FB_URL || TEXTDB, {
     method: FB_URL ? 'PUT' : 'POST',
     headers: { 'Content-Type': 'application/json' },
     body,
   });
+
+  if (res.status === 413) {
+    throw new Error(
+      'The shared board is full, so this change could not be saved. Open My Profile and use "Make room".',
+    );
+  }
   if (!res.ok) throw new Error(`Saving the board failed: ${res.status}`);
   return board;
 }
+
+/** Is the board close enough to the ceiling to be worth warning about? */
+export const boardIsNearlyFull = (board) => boardSize(board) > NEARLY_FULL;
 
 // One write at a time, so nothing lands on top of anything else.
 let queue = Promise.resolve();

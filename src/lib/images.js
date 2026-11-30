@@ -1,7 +1,9 @@
 // Shrink an uploaded photo before it goes into storage, and build a stand-in
 // picture for items that never got one.
 
-const MAX_EDGE = 640;
+// photos live inside the shared board, which has a 1 MiB ceiling for
+// everything put together, so they are kept deliberately small
+const MAX_EDGE = 480;
 
 export function fileToResizedDataUrl(file) {
   return new Promise((resolve, reject) => {
@@ -17,7 +19,7 @@ export function fileToResizedDataUrl(file) {
         canvas.height = Math.round(img.height * scale);
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL('image/jpeg', 0.82));
+        resolve(canvas.toDataURL('image/jpeg', 0.78));
       };
       img.src = reader.result;
     };
@@ -86,7 +88,7 @@ function turnedSize(width, height, deg) {
  *
  * `area` is react-easy-crop's croppedAreaPixels.
  */
-export async function cropToDataUrl(src, area, rotation = 0, maxEdge = 420) {
+export async function cropToDataUrl(src, area, rotation = 0, maxEdge = 320) {
   const image = await loadImage(src);
 
   // first draw the whole photo, turned, so the crop box lines up with what the
@@ -112,7 +114,7 @@ export async function cropToDataUrl(src, area, rotation = 0, maxEdge = 420) {
   octx.fillRect(0, 0, edge, edge);
   octx.drawImage(stage, Math.round(area.x), Math.round(area.y), side, side, 0, 0, edge, edge);
 
-  return out.toDataURL('image/jpeg', 0.85);
+  return out.toDataURL('image/jpeg', 0.8);
 }
 
 /** The raw photo as a data URL, full size --- the cropper needs the detail. */
@@ -171,4 +173,25 @@ export async function fileToCropSource(file, maxEdge = 1800) {
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close?.();
   return canvas.toDataURL('image/jpeg', 0.92);
+}
+
+
+/** Re-save a photo that is already a data URL, smaller. */
+export async function shrinkDataUrl(dataUrl, maxEdge = 320, quality = 0.78) {
+  if (!String(dataUrl).startsWith('data:image')) return dataUrl;
+  const img = await new Promise((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('could not read that photo'));
+    el.src = dataUrl;
+  });
+  const scale = Math.min(1, maxEdge / Math.max(img.width, img.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(img.width * scale));
+  canvas.height = Math.max(1, Math.round(img.height * scale));
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  const out = canvas.toDataURL('image/jpeg', quality);
+  return out.length < dataUrl.length ? out : dataUrl;
 }

@@ -208,6 +208,20 @@ The footer always says where you stand: *Shared board*, *Connecting…*, or
 *Can't reach the shared board* (in which case your changes are kept in this
 browser and are not lost).
 
+### The 1 MiB ceiling
+
+The store holds **1 MiB per document**, and the board is one document. Photos
+are what fill it: a few profile pictures straight off a phone will do it alone.
+Once the board is full the store refuses every further save with "payload too
+large", which looks exactly like "my changes don't work" --- the change appears
+on screen and is gone at the next read.
+
+So: uploads are kept small (profile pictures 320px, gift photos 480px, both
+JPEG), a save that would exceed the ceiling fails with a message that says so,
+and **My Profile → Is everything saving?** shows how much room is left plus a
+**Make room** button that re-saves every photo on the board smaller. In testing
+that took a board from 441KB to 38KB with every gift and photo still in place.
+
 ### If the family ever outgrows it
 
 Set `VITE_FIREBASE_DB`, or `FIREBASE_DB` in `src/lib/remote.js`, to a Firebase
