@@ -192,6 +192,9 @@ export function StoreProvider({ children }) {
 
   // what we last knew the board to be --- used when the server has nothing yet
   const boardRef = useRef(null);
+  // how many of our own writes are in the air, and when the last one settled
+  const writing = useRef(0);
+  const settledAt = useRef(0);
   boardRef.current = {
     items: state.items,
     claims: state.claims,
@@ -227,15 +230,32 @@ export function StoreProvider({ children }) {
     }
   }, []);
 
-  /** Write a change to the shared board, keeping an eye on whether it lands. */
+  /**
+   * Write a change to the shared board, keeping an eye on whether it lands.
+   *
+   * While a write is on its way --- and for a moment afterwards --- the
+   * five-second sync must not apply what it reads. On a phone a save can easily
+   * take longer than the gap between two reads, and a read that set off before
+   * the save landed carries the OLD board: applying it would wipe the edit the
+   * person just made, in front of them. Desktop broadband hides this; a phone
+   * does not.
+   */
   const push = useCallback((change) => {
+    writing.current += 1;
     mutateBoard(change, boardRef.current)
       .then(() => setStatus('shared'))
       .catch((err) => {
         console.warn('Could not save to the shared board --- kept in this browser', err);
         setStatus('offline');
+      })
+      .finally(() => {
+        writing.current = Math.max(0, writing.current - 1);
+        settledAt.current = Date.now();
       });
   }, []);
+
+  /** True while one of our own writes is still settling. */
+  const ourWriteInFlight = () => writing.current > 0 || Date.now() - settledAt.current < 3000;
 
   // ---- first contact with the shared board --------------------------------
   useEffect(() => {
@@ -262,11 +282,15 @@ export function StoreProvider({ children }) {
   // ---- keep every tab in step ---------------------------------------------
   useEffect(() => {
     const t = setInterval(async () => {
+      // don't read over the top of a save that is still going out
+      if (ourWriteInFlight()) return;
       const board = await loadBoard();
       if (!board) {
         setStatus('offline');
         return;
       }
+      // the save may have started while we were reading --- that read is stale
+      if (ourWriteInFlight()) return;
       setState((s) => {
         const next = {
           version: 1,
