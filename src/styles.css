@@ -1106,3 +1106,35 @@ p.editable { margin: 0; }
 @media (max-width: 620px) {
   .backdrop-art { transform-origin: center; }
 }
+
+/* "there is a newer version of this site" --- see src/components/UpdateNotice */
+.update-notice {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100vw - 24px);
+  padding: 10px 14px;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  border: 3px solid var(--red);
+  box-shadow: 0 10px 30px rgba(43, 21, 18, 0.28);
+  font-size: 14px;
+  font-weight: 600;
+  animation: noticeIn 0.3s ease-out;
+}
+.update-notice-mark { font-size: 20px; }
+.update-notice .btn.primary { padding: 7px 16px; font-size: 13px; }
+@keyframes noticeIn {
+  from { opacity: 0; transform: translateX(-50%) translateY(14px); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+@media (max-width: 620px) {
+  .update-notice { font-size: 12.5px; gap: 8px; padding: 8px 10px; bottom: 10px; }
+}
+

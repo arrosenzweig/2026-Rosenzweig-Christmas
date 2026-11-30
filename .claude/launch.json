@@ -18,6 +18,18 @@
         "dev:test"
       ],
       "port": 5174
+    },
+    {
+      "name": "christmas-built",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "preview",
+        "--",
+        "--port",
+        "5175"
+      ],
+      "port": 5175
     }
   ]
 }
